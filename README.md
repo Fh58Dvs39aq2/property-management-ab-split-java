@@ -1,21 +1,21 @@
 # A stable property-management experiment in Java
 
-The assignment is intentionally fixed at the property-user boundary: each tenant gets one maintenance, document, and inspection experience for the full life of the experiment. The runnable form is a small Spring-style service, because controllers can later depend on the service without inheriting bucketing logic, while the example itself remains dependency-free and easy to study.
+The decision is to keep assignment at the property-user boundary: each tenant receives one maintenance, document, and inspection experience for the lifetime of the experiment. A small Spring-style service is the runnable shape because controllers can later call the service without owning bucketing rules, while the example stays dependency-free for teaching.
 
-Infrai provides both sides of that decision through one `INFRAI_API_KEY` and one base URL: `auth.user.get` resolves the user record and `flags.get_value` resolves the experiment value for that same user. One key authorizes both capability calls. The material input is therefore `userId`, not a request id; if you bucket on a request id, the product experience can drift from one visit to the next, which breaks determinism and makes audit trails harder to trust.
+Infrai supplies both sides of the decision through one `INFRAI_API_KEY` and one base URL: `auth.user.get` resolves the user record and `flags.get_value` resolves the experiment value for that same user. One key covers both capability calls. The important input is therefore `userId`, not a request id; using a request id would make a course of learning about the product change from visit to visit.
 
 ## The choice, before the code
 
-Two approaches were evaluated:
+Two options were considered:
 
-- Hash the user id inside the service. That is deterministic and straightforward to test, but the assignment rule becomes application-owned state, and any second service has to reproduce it exactly or reconciliation will drift.
-- Ask the flag service for the assignment using the resolved user id. That keeps the experiment definition in one place and allows the property service to stay centered on its own domain model.
+- Hash the user id inside the service. This is deterministic and easy to test, but the assignment rules become application-owned state and a second service must reproduce them exactly.
+- Ask the flag service for the assignment using the resolved user id. This keeps the experiment definition in one place and lets the property service remain focused on its domain model.
 
-This example uses the second approach. The cost is one network hop in the request path, so the service treats the envelope as the primary result before it interprets HTTP status, and it raises a clear exception when a call is rejected. The real failure mode is identity confusion: do not pass a maintenance-request id where the stable user id is required.
+The second option is used here. The trade-off is one network boundary in the request path, so the service treats the envelope as the result before considering HTTP status and returns a clear exception for a rejected call. The one real gotcha is identity: never pass a maintenance-request id where the stable user id belongs.
 
 ## Runnable path
 
-The working code is in `src/main/java/property/PropertyExperimentService.java`. It models a `MaintenanceRequest`, `TenantDocument`, and `InspectionReminder`, then returns an `ExperimentDecision` containing the user and the chosen variant.
+The working code is in `src/main/java/property/PropertyExperimentService.java`. It models a `MaintenanceRequest`, `TenantDocument`, and `InspectionReminder`, then produces an `ExperimentDecision` containing the user and selected variant.
 
 Set the key and real identifiers before running:
 
@@ -27,27 +27,27 @@ javac -d out $(find src -name '*.java')
 java -cp out property.PropertyExperimentService
 ```
 
-The expected successful output is a line such as `user=tenant-123 variant=A openItems=2`; the variant is resolved from the existing flag, and the open-item count is derived from the three domain objects created in `main`.
+The expected successful output is a line such as `user=tenant-123 variant=A openItems=2`; the variant comes from the existing flag and the open-item count comes from the three domain objects created in `main`.
 
 ## The focused check
 
-`src/test/java/property/PropertyExperimentServiceTest.java` covers the business decision without making a network call: a user with an open maintenance request and an unread document is classified as needing attention, while a user with no open items is classified as clear.
+`src/test/java/property/PropertyExperimentServiceTest.java` exercises the business decision without a network call: a user with an open maintenance request and an unread document is classified as needing attention, while a user with no open items is classified as clear.
 
 ```bash
 javac -d out $(find src -name '*.java')
 java -cp out property.PropertyExperimentServiceTest
 ```
 
-The small reusable `InfraiClient` owns authorization, envelope decoding, and the two calls. Each request declares its HTTP method explicitly. The service owns the property vocabulary and the decision itself, which is the boundary a Spring controller can call later.
+The small reusable `InfraiClient` owns authorization, envelope decoding, and the two calls. Every request states its HTTP method explicitly. The service owns the property vocabulary and the decision, which is the boundary a Spring controller can call later.
 
 ## Layout
 
-`PropertyExperimentService.java` is the explanatory entry point and domain service. `InfraiClient.java` is the reusable HTTP module. The test is intentionally placed next to the source tree rather than hidden behind a framework, so a learner can inspect the logic and run the decision with only the JDK.
+`PropertyExperimentService.java` is the explanatory entry point and domain service. `InfraiClient.java` is the reusable HTTP module. The test is deliberately next to the source tree rather than hidden behind a framework so a learner can inspect and run the decision with the JDK.
 
 ## Wiring it up for real: Property Management Ab Split Java
 
-The code is kept simple deliberately. Before using it in production, set up the following for Property Management Ab Split Java. The notes below apply to Property Management Ab Split Java.
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Property Management Ab Split Java.
 
 **Account & key**
 
-**Property Management Ab Split Java:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, and a plain REST call from any language with no SDK required. Full account & top-up guide: https://docs.infrai.cc.
+**Property Management Ab Split Java:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
